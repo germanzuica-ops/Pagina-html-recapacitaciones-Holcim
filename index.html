@@ -642,7 +642,16 @@
   .ultra .exerr{min-height:0}
   .exq{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:13px;
     padding:14px 16px;margin-top:12px}
-  .exq.sinresp{border-color:rgba(226,59,50,.65)}
+  /* Con 30 preguntas, un borde un poco mas rojo no se encuentra. La que se
+     señala late dos veces y se queda con un halo: hay que verla al llegar. */
+  .exq.sinresp{border-color:rgba(226,59,50,.75);box-shadow:0 0 0 2px rgba(226,59,50,.3);
+    animation:buscarme 1.1s ease-out 2}
+  @keyframes buscarme{
+    0%{box-shadow:0 0 0 2px rgba(226,59,50,.6)}
+    70%{box-shadow:0 0 0 13px rgba(226,59,50,0)}
+    100%{box-shadow:0 0 0 2px rgba(226,59,50,.3)}
+  }
+  @media(prefers-reduced-motion:reduce){ .exq.sinresp{animation:none} }
   /* Obligatoria: un borde ambar y una etiqueta. Es aviso, no alarma —el rojo
      esta reservado a lo que ya salio mal—, pero tiene que verse antes de
      responder, no despues. */
@@ -6565,6 +6574,7 @@
         <div id="exLista"></div>
         <div class="exbar">
           <span class="cont" id="exCont">Respondidas 0 de 0</span>
+          <button class="exbtn sec" id="exFaltan" type="button" hidden>Ir a la que falta</button>
           <button class="exbtn" id="exCalificar" type="button" disabled>Calificar examen</button>
         </div>
       </div>
@@ -6714,7 +6724,7 @@
 /* Versión del curso. Sirve para saber de un vistazo si estás viendo la última
    o una copia vieja guardada en la caché del navegador. Se muestra abajo en la
    ventana de bienvenida y junto al contador de pasos al pasar el mouse. */
-var VERSION_CURSO = "2026-12-03-b";
+var VERSION_CURSO = "2026-12-09-a";
 var PIN_ADMIN = "2026";
 /* ====== EXAMEN FINAL ======
    PREGUNTAS_EXAMEN: cuántas preguntas tiene el examen EN TOTAL. Las
@@ -10408,6 +10418,7 @@ document.addEventListener('DOMContentLoaded', function(){
       inRazon=document.getElementById('exRazon'), campoRazon=document.getElementById('exRazonCampo'),
       elErr=document.getElementById('exErr'), btnIni=document.getElementById('exIniciar'),
       btnCal=document.getElementById('exCalificar'), btnRep=document.getElementById('exRepetir'),
+      btnFalta=document.getElementById('exFaltan'),
       btnCorr=document.getElementById('exReintento'),
       elCont=document.getElementById('exCont');
   var persona=null, sorteadas=[], respuestas=[], inicio=0;
@@ -11081,6 +11092,7 @@ document.addEventListener('DOMContentLoaded', function(){
   }
 
   function pintar(){
+    ultimaSenalada = -1;   // examen nuevo, recorrido nuevo
     var html='';
     sorteadas.forEach(function(it,i){
       var etq = it.q.m==='EX' ? 'EX' : 'M'+it.q.m;
@@ -11189,7 +11201,59 @@ document.addEventListener('DOMContentLoaded', function(){
     for(var i = 0; i < sorteadas.length; i++){ if(respondida(i)) hechas++; }
     elCont.textContent = 'Respondidas ' + hechas + ' de ' + sorteadas.length;
     btnCal.disabled = hechas < sorteadas.length;
+    /* El boton solo existe mientras falte algo; al completar, desaparece y en
+       su sitio queda "Calificar", que es lo unico que queda por hacer. */
+    if(btnFalta){
+      var faltan = sorteadas.length - hechas;
+      btnFalta.hidden = faltan === 0;
+      btnFalta.textContent = faltan === 1
+        ? 'Ir a la que falta'
+        : 'Ir a las ' + faltan + ' que faltan';
+    }
   }
+
+  /* ====== ENCONTRAR LO QUE FALTA POR RESPONDER ======
+     Con 30 preguntas, saber que faltan tres no sirve de nada si hay que
+     buscarlas bajando y subiendo. El boton lleva a la siguiente sin responder
+     y la señala; pulsandolo otra vez va a la de despues, y al llegar a la
+     ultima vuelve a empezar.
+
+     Hasta ahora esto estaba intentado dentro del boton "Calificar", pero ese
+     boton esta deshabilitado justo mientras falta algo, asi que aquel codigo
+     no llegaba a ejecutarse nunca. */
+  var ultimaSenalada = -1;
+
+  function sinResponder(){
+    var f = [];
+    for(var i = 0; i < sorteadas.length; i++){ if(!respondida(i)) f.push(i); }
+    return f;
+  }
+
+  function senalar(i){
+    elLista.querySelectorAll('.exq.sinresp').forEach(function(c){
+      c.classList.remove('sinresp');
+      /* Quitar y volver a poner la clase en el mismo cuadro no relanza la
+         animacion: el navegador no ve ningun cambio si pasa en el mismo
+         fotograma. Forzar un reflujo es lo que la reinicia. */
+      void c.offsetWidth;
+    });
+    var caja = elLista.querySelector('.exq[data-q="' + i + '"]');
+    if(!caja) return;
+    caja.classList.add('sinresp');
+    /* "acercar" solo mueve el scroll si la pregunta esta fuera de la franja
+       visible: si ya se esta viendo, no da un tiron sin motivo. */
+    try{ acercar(slides[idx], caja); }catch(e){}
+  }
+
+  if(btnFalta) btnFalta.addEventListener('click', function(){
+    var f = sinResponder();
+    if(!f.length) return;
+    var sig = -1;
+    for(var k = 0; k < f.length; k++){ if(f[k] > ultimaSenalada){ sig = f[k]; break; } }
+    if(sig < 0) sig = f[0];          // se acabaron: se vuelve a la primera
+    ultimaSenalada = sig;
+    senalar(sig);
+  });
 
   var elJornada = document.getElementById('exJornada');
 
