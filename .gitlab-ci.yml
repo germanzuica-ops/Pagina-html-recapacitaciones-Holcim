@@ -1,0 +1,35 @@
+# Publica el curso en GitLab Pages.
+#
+# GitHub Pages sirve una rama directamente; GitLab NO. Necesita este archivo:
+# un trabajo que deje todo lo publico en una carpeta llamada "public/", y que
+# la marque como el sitio. Sin esto, el repositorio puede estar perfecto y
+# GitLab no publica nada.
+#
+# En GitHub este archivo no hace nada: queda inerte hasta que el repositorio
+# este en GitLab.
+#
+# Lo que NO se publica: apps-script/ (es el codigo del backend, no del curso).
+#
+# La direccion queda:  https://<usuario-o-grupo>.gitlab.io/<proyecto>/
+# Esa es la que hay que poner despues en dos sitios:
+#   - index.html            -> BASE
+#   - apps-script/Code.gs   -> URL_CURSO
+
+pages:
+  stage: deploy
+  image: alpine:latest
+  script:
+    - mkdir -p public
+    - cp index.html public/
+    - cp -r imagenes documentos audio public/
+    # Si falta el index, Pages publica un sitio vacio sin avisar. Mejor que
+    # el trabajo falle aqui, donde se ve, que descubrirlo con la gente dentro.
+    - test -s public/index.html
+  pages: true
+  artifacts:
+    paths:
+      - public
+  # Solo desde la rama por defecto: una rama de pruebas no debe reemplazar
+  # lo que esta viendo la gente.
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
